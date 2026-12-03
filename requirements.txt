@@ -1,5 +1,6 @@
 # Core AI & LangChain
 langchain>=1.5.0
+langchain-openai
 langchain-core>=1.8.0
 langchain-google-genai>=4.5.0
 langchain-openrouter>=0.3.0
