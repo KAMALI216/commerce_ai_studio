@@ -1,4 +1,4 @@
-"""Unit tests for the Artifex Text Enhancement pipeline."""
+"""Unit tests for the General E-commerce Product Description Generator."""
 
 from unittest.mock import MagicMock, patch
 import pytest
@@ -13,40 +13,52 @@ def test_request_validation_rejects_empty_product():
         TextEnhancementRequest(preferred_language="English")
 
 
-def test_request_validation_allows_partial_artisan_notes():
+def test_request_validation_allows_minimal_notes():
     req = TextEnhancementRequest(
-        original_description="hand made terracotta water pot, red clay, cools water naturally",
+        product_name="Wireless Bluetooth Headphones",
+        product_category="Electronics and Gadgets",
         preferred_language="Hindi",
+        writing_tone="Technical",
     )
     assert req.preferred_language == "Hindi"
     formatted = format_product_details(req)
     assert "Not provided (do not assume or invent)" in formatted
-    assert "red clay" in formatted
+    assert "Wireless Bluetooth Headphones" in formatted
 
 
 def test_enhance_product_text_with_mocked_provider():
     req = TextEnhancementRequest(
-        product_name="Terracotta Water Pot",
-        original_description="Handcrafted on a potter's wheel from natural red clay.",
-        product_category="Terracotta",
-        material_used="Natural red clay",
+        product_name="Stainless Steel Insulated Water Bottle",
+        product_category="Home and Kitchen",
+        material="Food-grade stainless steel",
+        colour="Matte Black",
+        key_features="Double-wall vacuum insulation, leak-proof lid",
         preferred_language="English",
+        writing_tone="Professional",
     )
 
     expected_output = EnhancedProductText(
-        improved_title="Handcrafted Natural Red Clay Terracotta Water Pot",
-        short_description="Wheel-thrown terracotta water pot crafted from natural red clay.",
-        detailed_description="This terracotta water pot is shaped on a potter's wheel using natural red clay.",
+        seo_title="Matte Black Stainless Steel Insulated Water Bottle - Leak-Proof",
+        short_description="Double-wall vacuum insulated stainless steel water bottle in matte black.",
+        detailed_description="Designed for everyday hydration, this matte black water bottle features food-grade stainless steel construction and a leak-proof lid.",
         key_highlights=[
-            "Crafted from natural red clay",
-            "Hand-thrown on a potter's wheel",
+            "Food-grade stainless steel construction",
+            "Double-wall vacuum insulation",
+            "Leak-proof lid",
+            "Matte black finish",
         ],
-        materials_and_craftsmanship="Made from natural red clay using traditional wheel-throwing.",
-        usage_suggestions="Suitable for storing drinking water or as a traditional kitchen vessel.",
-        artisan_craft_story="Handcrafted by an artisan potter using natural red clay.",
-        seo_keywords=["terracotta water pot", "red clay pot", "handmade pottery"],
-        suggested_tags=["terracotta", "handmade", "clay-pot"],
-        missing_info_notes=["Dimensions and capacity were not provided."],
+        features_and_benefits=[
+            "Double-wall insulation helps maintain beverage temperature",
+            "Leak-proof lid prevents spills during travel or commuting",
+        ],
+        specifications_summary="Material: Food-grade stainless steel | Colour: Matte Black",
+        usage_suggestions="Suitable for office, gym, travel, and daily hydration.",
+        target_audience_description="Ideal for commuters, travelers, students, and fitness enthusiasts.",
+        seo_keywords=["insulated water bottle", "stainless steel bottle", "matte black bottle"],
+        search_tags=["water-bottle", "stainless-steel", "insulated"],
+        meta_title="Matte Black Stainless Steel Insulated Water Bottle",
+        meta_description="Shop the leak-proof, double-wall vacuum insulated stainless steel water bottle in matte black.",
+        missing_info_notes=["Capacity (ml/oz) and dimensions were not provided."],
         language="English",
     )
 
@@ -54,10 +66,9 @@ def test_enhance_product_text_with_mocked_provider():
     mock_structured_llm = MagicMock(return_value=expected_output)
     mock_chain_llm.with_structured_output.return_value = mock_structured_llm
 
-    # Patch ChatPromptTemplate | structured_llm by patching get_text_llm_candidates
     mock_candidate = MagicMock()
     mock_candidate.provider = "openrouter"
-    mock_candidate.model_name = "google/gemini-2.5-flash"
+    mock_candidate.model_name = "google/gemini-3.8-flash"
     mock_candidate.factory.return_value = mock_chain_llm
 
     with patch(
@@ -67,6 +78,6 @@ def test_enhance_product_text_with_mocked_provider():
         result = enhance_product_text(req)
 
     assert result.provider == "openrouter"
-    assert result.content.improved_title == expected_output.improved_title
+    assert result.content.seo_title == expected_output.seo_title
     assert result.content.language == "English"
-    assert "Dimensions" in result.content.missing_info_notes[0]
+    assert "Capacity" in result.content.missing_info_notes[0]

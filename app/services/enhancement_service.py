@@ -1,39 +1,51 @@
-"""Service layer coordinating Artifex AI image and text enhancement pipelines."""
+"""Service layer coordinating E-commerce AI Image Enhancement and Description Generation."""
+
+from typing import List, Optional
 
 from app.config import Settings, get_settings
 from app.image_enhancement.analyzer import ImageAnalysisOutput, analyze_product_image
 from app.image_enhancement.editor import ImageEnhancementResult, enhance_product_image
 from app.image_enhancement.processor import validate_and_preprocess_image
 from app.image_enhancement.prompts import (
-    BackgroundPreference,
-    EnhancementType,
-    ProductCategory,
+    ENHANCEMENT_OPTIONS,
+    GENERAL_PRODUCT_CATEGORIES,
 )
 from app.text_enhancement.generator import TextEnhancementOutput, enhance_product_text
-from app.text_enhancement.schemas import TextEnhancementRequest
+from app.text_enhancement.schemas import (
+    SUPPORTED_LANGUAGES,
+    WRITING_TONES,
+    TextEnhancementRequest,
+)
 
 
 class EnhancementService:
-    """Facade coordinating independent image and text enhancement workflows."""
+    """Facade coordinating independent and combined e-commerce AI workflows."""
 
-    def __init__(self, settings: Settings | None = None) -> None:
+    def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
 
     def health(self) -> dict:
         return {
             "status": "ok",
-            "service": "Artifex AI Product Image & Text Enhancement Studio",
+            "service": "CommerceAI Studio — E-commerce Image & Listing Platform",
             "config": self.settings.safe_summary(),
+        }
+
+    def metadata(self) -> dict:
+        return {
+            "categories": GENERAL_PRODUCT_CATEGORIES,
+            "enhancement_options": ENHANCEMENT_OPTIONS,
+            "writing_tones": list(WRITING_TONES),
+            "languages": list(SUPPORTED_LANGUAGES),
         }
 
     def analyze_image(
         self,
         raw_bytes: bytes,
-        filename: str | None,
-        product_category: ProductCategory = ProductCategory.HANDICRAFTS,
-        enhancement_type: EnhancementType = EnhancementType.ECOMMERCE_PRO,
-        background_preference: BackgroundPreference = BackgroundPreference.PURE_WHITE,
-        additional_instructions: str | None = None,
+        filename: Optional[str],
+        product_category: str = "Other",
+        enhancement_options: Optional[List[str]] = None,
+        additional_instructions: Optional[str] = None,
     ) -> dict:
         processed_bytes, quality, orig_path = validate_and_preprocess_image(
             raw_bytes=raw_bytes,
@@ -44,8 +56,7 @@ class EnhancementService:
             image_bytes=processed_bytes,
             mime_type=quality.mime_type,
             product_category=product_category,
-            enhancement_type=enhancement_type,
-            background_preference=background_preference,
+            enhancement_options=enhancement_options,
             additional_instructions=additional_instructions,
             settings=self.settings,
         )
@@ -63,18 +74,16 @@ class EnhancementService:
     def enhance_image(
         self,
         raw_bytes: bytes,
-        filename: str | None,
-        product_category: ProductCategory,
-        enhancement_type: EnhancementType,
-        background_preference: BackgroundPreference,
-        additional_instructions: str | None = None,
+        filename: Optional[str],
+        product_category: str = "Other",
+        enhancement_options: Optional[List[str]] = None,
+        additional_instructions: Optional[str] = None,
     ) -> dict:
         result: ImageEnhancementResult = enhance_product_image(
             raw_bytes=raw_bytes,
             filename=filename,
             product_category=product_category,
-            enhancement_type=enhancement_type,
-            background_preference=background_preference,
+            enhancement_options=enhancement_options,
             additional_instructions=additional_instructions,
             settings=self.settings,
         )
@@ -82,14 +91,12 @@ class EnhancementService:
             "enhanced_applied": result.enhanced_applied,
             "original_image": {
                 "filename": result.original_image_path.name,
-                "path": str(result.original_image_path),
                 "url": f"/input_images/{result.original_image_path.name}",
                 "quality": result.original_quality.to_dict(),
             },
             "enhanced_image": (
                 {
                     "filename": result.enhanced_image_path.name,
-                    "path": str(result.enhanced_image_path),
                     "url": f"/output_images/{result.enhanced_image_path.name}",
                     "quality": result.enhanced_quality.to_dict()
                     if result.enhanced_quality
@@ -129,48 +136,65 @@ class EnhancementService:
             "model": output.model,
         }
 
-    def enhance_studio(
+    def generate_listing(
         self,
         raw_bytes: bytes,
-        filename: str | None,
+        filename: Optional[str],
         product_name: str,
-        product_category: ProductCategory,
-        enhancement_type: EnhancementType,
-        background_preference: BackgroundPreference,
-        additional_instructions: str | None = None,
-        original_description: str | None = None,
+        product_category: str = "Other",
+        enhancement_options: Optional[List[str]] = None,
+        additional_instructions: Optional[str] = None,
+        brand_name: Optional[str] = None,
+        product_type: Optional[str] = None,
+        material: Optional[str] = None,
+        colour: Optional[str] = None,
+        dimensions: Optional[str] = None,
+        weight: Optional[str] = None,
+        key_features: Optional[str] = None,
+        specifications: Optional[str] = None,
+        intended_use: Optional[str] = None,
+        target_audience: Optional[str] = None,
+        price: Optional[str] = None,
+        additional_notes: Optional[str] = None,
         preferred_language: str = "English",
-        writing_style: str = "Warm & Professional E-commerce",
+        writing_tone: str = "Professional",
     ) -> dict:
-        """One-click workflow: enhance the product image, then generate title & description
-        grounded in both the user's title and the AI-analyzed product image."""
+        """Combined workflow: enhance product image, then generate SEO listing grounded in user inputs + image analysis."""
         image_result = self.enhance_image(
             raw_bytes=raw_bytes,
             filename=filename,
             product_category=product_category,
-            enhancement_type=enhancement_type,
-            background_preference=background_preference,
+            enhancement_options=enhancement_options,
             additional_instructions=additional_instructions,
         )
 
         analysis = image_result["analysis"]
-        visual_notes_parts = [
+        visual_parts = [
             f"Identified product: {analysis.get('identified_product', '')}",
-            f"Shape and structure: {analysis.get('shape_and_structure', '')}",
-            f"Textures and patterns: {analysis.get('textures_and_patterns', '')}",
-            f"Handmade characteristics: {analysis.get('handmade_characteristics', '')}",
+            f"Shape & structure: {analysis.get('shape_and_structure', '')}",
+            f"Surface & design details: {analysis.get('surface_and_design_details', '')}",
+            f"Visible branding/labels: {analysis.get('branding_and_labels', '')}",
         ]
-        if original_description and original_description.strip():
-            visual_notes_parts.insert(0, f"Artisan notes: {original_description.strip()}")
+        if additional_notes and additional_notes.strip():
+            visual_parts.insert(0, f"Seller notes: {additional_notes.strip()}")
 
         text_req = TextEnhancementRequest(
             product_name=product_name.strip(),
-            original_description="\n".join(p for p in visual_notes_parts if p),
-            product_category=product_category.value,
-            material_used=", ".join(analysis.get("visible_materials") or []) or None,
-            colour=", ".join(analysis.get("dominant_colours") or []) or None,
+            product_category=product_category,
+            brand_name=brand_name,
+            product_type=product_type,
+            material=material or (", ".join(analysis.get("visible_materials") or []) or None),
+            colour=colour or (", ".join(analysis.get("dominant_colours") or []) or None),
+            dimensions=dimensions,
+            weight=weight,
+            key_features=key_features,
+            specifications=specifications,
+            intended_use=intended_use,
+            target_audience=target_audience,
+            price=price,
+            additional_notes="\n".join(p for p in visual_parts if p),
             preferred_language=preferred_language,
-            writing_style=writing_style,
+            writing_tone=writing_tone,
         )
         text_result = self.enhance_text(text_req)
 

@@ -1,4 +1,4 @@
-"""LangChain runnable pipeline for product text enhancement."""
+"""LangChain runnable pipeline for general e-commerce product description generation."""
 
 from dataclasses import dataclass
 from typing import List, Optional
@@ -25,7 +25,7 @@ def enhance_product_text(
     request: TextEnhancementRequest,
     settings: Optional[Settings] = None,
 ) -> TextEnhancementOutput:
-    """Run the LangChain text enhancement chain with structured output and provider fallback."""
+    """Run the LangChain text generation chain with structured output and provider fallback."""
     prompt = build_text_enhancement_prompt()
     formatted_details = format_product_details(request)
 
@@ -40,7 +40,7 @@ def enhance_product_text(
             result: EnhancedProductText = chain.invoke(
                 {
                     "preferred_language": request.preferred_language,
-                    "writing_style": request.writing_style,
+                    "writing_tone": request.writing_tone,
                     "formatted_details": formatted_details,
                 }
             )
@@ -53,5 +53,5 @@ def enhance_product_text(
             errors.append(f"{candidate.provider} ({candidate.model_name}): {exc}")
 
     raise RuntimeError(
-        "Text enhancement failed across all configured providers: " + " | ".join(errors)
+        "Description generation failed across all configured providers: " + " | ".join(errors)
     )

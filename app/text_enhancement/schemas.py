@@ -1,116 +1,142 @@
-"""Pydantic schemas for Artifex AI Product Text Enhancement."""
+"""Pydantic schemas for General E-commerce AI Product Description Generation."""
 
 from typing import List, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-
 SUPPORTED_LANGUAGES = ("English", "Hindi", "Tamil")
+
+WRITING_TONES = (
+    "Professional",
+    "Premium",
+    "Minimal",
+    "Persuasive",
+    "Informative",
+    "Friendly",
+    "Luxury",
+    "Technical",
+)
 
 
 class TextEnhancementRequest(BaseModel):
-    """Input payload for artisan product description enhancement."""
+    """Input payload for general e-commerce product description generation."""
 
     product_name: Optional[str] = Field(
         default=None, max_length=200, description="Name or title of the product"
     )
-    original_description: Optional[str] = Field(
-        default=None,
-        max_length=4000,
-        description="Rough artisan notes or original product description",
-    )
     product_category: Optional[str] = Field(
         default=None,
-        max_length=100,
-        description="Category such as Pottery, Terracotta, Handloom, Textiles, etc.",
+        max_length=120,
+        description="Product category (standard or custom)",
     )
-    craft_type: Optional[str] = Field(
-        default=None, max_length=150, description="Traditional craft or art form"
+    brand_name: Optional[str] = Field(
+        default=None, max_length=120, description="Brand or store name (optional)"
     )
-    material_used: Optional[str] = Field(
-        default=None, max_length=300, description="Materials used by the artisan"
+    product_type: Optional[str] = Field(
+        default=None, max_length=150, description="Specific product type or model"
     )
-    manufacturing_technique: Optional[str] = Field(
-        default=None, max_length=300, description="Handmade process or technique"
-    )
-    dimensions: Optional[str] = Field(
-        default=None, max_length=150, description="Size, weight, or dimensions"
+    material: Optional[str] = Field(
+        default=None, max_length=300, description="Primary materials or composition"
     )
     colour: Optional[str] = Field(
         default=None, max_length=150, description="Colours or finish"
     )
-    intended_usage: Optional[str] = Field(
-        default=None, max_length=300, description="How or where the product is used"
+    dimensions: Optional[str] = Field(
+        default=None, max_length=150, description="Size or dimensions"
     )
-    cultural_background: Optional[str] = Field(
+    weight: Optional[str] = Field(
+        default=None, max_length=100, description="Product weight"
+    )
+    key_features: Optional[str] = Field(
+        default=None, max_length=2000, description="Bullet points or key features"
+    )
+    specifications: Optional[str] = Field(
+        default=None, max_length=2000, description="Technical or product specifications"
+    )
+    intended_use: Optional[str] = Field(
+        default=None, max_length=500, description="How or where the product is used"
+    )
+    target_audience: Optional[str] = Field(
+        default=None, max_length=300, description="Ideal customers or audience"
+    )
+    price: Optional[str] = Field(
+        default=None, max_length=80, description="Price or pricing tier (optional)"
+    )
+    additional_notes: Optional[str] = Field(
         default=None,
-        max_length=1000,
-        description="Artisan-provided cultural or traditional context",
-    )
-    additional_details: Optional[str] = Field(
-        default=None, max_length=1000, description="Extra selling points or care notes"
+        max_length=4000,
+        description="Rough seller notes, existing description, or extra context",
     )
     preferred_language: str = Field(
         default="English",
         max_length=50,
-        description="Output language (e.g., English, Hindi, Tamil)",
+        description="Output language (English, Hindi, Tamil, etc.)",
     )
-    writing_style: str = Field(
-        default="Warm & Professional E-commerce",
-        max_length=100,
-        description="Desired tone/style for the listing",
+    writing_tone: str = Field(
+        default="Professional",
+        max_length=80,
+        description="Desired writing tone (Professional, Premium, Minimal, Persuasive, Informative, Friendly, Luxury, Technical)",
     )
 
     @model_validator(mode="after")
     def validate_at_least_one_product_detail(self) -> "TextEnhancementRequest":
         meaningful_fields = [
             self.product_name,
-            self.original_description,
-            self.craft_type,
-            self.material_used,
-            self.additional_details,
+            self.product_type,
+            self.key_features,
+            self.specifications,
+            self.additional_notes,
         ]
         if not any(v and v.strip() for v in meaningful_fields):
             raise ValueError(
                 "Please provide at least one descriptive detail (such as product_name, "
-                "original_description, craft_type, or material_used)."
+                "product_type, key_features, or additional_notes)."
             )
         return self
 
 
 class EnhancedProductText(BaseModel):
-    """Structured output returned by the LangChain text enhancement pipeline."""
+    """Structured e-commerce listing output returned by the LangChain generator."""
 
-    improved_title: str = Field(
-        description="Clear, accurate, buyer-friendly product title without exaggerated claims."
+    seo_title: str = Field(
+        description="Clear, SEO-friendly product title grounded strictly in provided facts."
     )
     short_description: str = Field(
         description="Concise 1-2 sentence summary suitable for product cards and previews."
     )
     detailed_description: str = Field(
-        description="Well-structured, engaging e-commerce description grounded strictly in provided facts."
+        description="Well-structured, engaging e-commerce product description grounded strictly in provided facts."
     )
     key_highlights: List[str] = Field(
         description="3 to 6 concise bullet points highlighting verified product features."
     )
-    materials_and_craftsmanship: str = Field(
-        description="Description of materials and handmade technique based only on provided details."
+    features_and_benefits: List[str] = Field(
+        description="3 to 6 clear feature-to-benefit statements based only on provided details."
+    )
+    specifications_summary: str = Field(
+        description="Clean summary of known specifications, materials, colour, dimensions, and weight without inventing missing values."
     )
     usage_suggestions: str = Field(
-        description="Practical usage or styling suggestions grounded in the product type and intended usage."
+        description="Practical usage or care suggestions grounded in the product type and intended use."
     )
-    artisan_craft_story: str = Field(
-        description="Authentic, respectful story of the craft based strictly on artisan-provided context."
+    target_audience_description: str = Field(
+        description="Description of who the product is suited for, kept neutral if no specific audience was provided."
     )
     seo_keywords: List[str] = Field(
-        description="5 to 10 relevant search keywords for marketplace discoverability."
+        description="5 to 10 relevant search keywords for marketplace and search discoverability."
     )
-    suggested_tags: List[str] = Field(
-        description="5 to 10 short marketplace tags."
+    search_tags: List[str] = Field(
+        description="5 to 10 short e-commerce search tags."
+    )
+    meta_title: str = Field(
+        description="Concise SEO meta title (under 65 characters when possible)."
+    )
+    meta_description: str = Field(
+        description="Concise SEO meta description (under 160 characters when possible)."
     )
     missing_info_notes: List[str] = Field(
         default_factory=list,
-        description="Optional notes pointing out missing factual details (e.g. dimensions, care) that the artisan may want to add.",
+        description="Optional notes pointing out missing factual details (e.g. dimensions, warranty, care) that the seller may want to add.",
     )
     language: str = Field(
         description="Language in which the generated content is written."

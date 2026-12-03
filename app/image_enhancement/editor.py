@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from app.config import Settings
 from app.image_enhancement.analyzer import ImageAnalysisOutput, analyze_product_image
@@ -12,10 +12,7 @@ from app.image_enhancement.processor import (
     validate_and_save_output_image,
 )
 from app.image_enhancement.prompts import (
-    BackgroundPreference,
-    EnhancementType,
     ImageAnalysisResult,
-    ProductCategory,
     build_image_editing_instruction,
 )
 from app.integrations.model_selector import run_image_edit_with_fallback
@@ -43,43 +40,42 @@ class ImageEnhancementResult:
 def enhance_product_image(
     raw_bytes: bytes,
     filename: Optional[str],
-    product_category: ProductCategory,
-    enhancement_type: EnhancementType,
-    background_preference: BackgroundPreference,
+    product_category: str = "Other",
+    enhancement_options: Optional[List[str]] = None,
     additional_instructions: Optional[str] = None,
     allow_risky_edit: bool = False,
     settings: Optional[Settings] = None,
 ) -> ImageEnhancementResult:
-    """Run the full 9-step artisan product image enhancement workflow."""
-    # 1 & 2. Validate format/size, normalize orientation, inspect dimensions/quality, save original
+    """Run the full product image enhancement workflow while preserving product identity."""
+    options = enhancement_options or ["E-commerce-ready image enhancement", "White background"]
+
+    # 1. Validate format/size, normalize orientation, inspect quality, save original
     processed_bytes, orig_quality, orig_path = validate_and_preprocess_image(
         raw_bytes=raw_bytes,
         filename=filename,
         settings=settings,
     )
 
-    # 3 & 4. Multimodal AI analysis of the original product & safety check
+    # 2. Multimodal AI analysis of the original product & safety check
     analysis_out: ImageAnalysisOutput = analyze_product_image(
         image_bytes=processed_bytes,
         mime_type=orig_quality.mime_type,
         product_category=product_category,
-        enhancement_type=enhancement_type,
-        background_preference=background_preference,
+        enhancement_options=options,
         additional_instructions=additional_instructions,
         settings=settings,
     )
     analysis = analysis_out.analysis
 
-    # 5. Build preservation-constrained editing instruction
+    # 3. Build preservation-constrained editing instruction
     editing_instruction = build_image_editing_instruction(
         analysis=analysis,
         product_category=product_category,
-        enhancement_type=enhancement_type,
-        background_preference=background_preference,
+        enhancement_options=options,
         additional_instructions=additional_instructions,
     )
 
-    # Product identity protection gate
+    # 4. Product identity protection gate
     if not analysis.is_safe_to_edit and not allow_risky_edit:
         return ImageEnhancementResult(
             enhanced_applied=False,
@@ -95,11 +91,11 @@ def enhance_product_image(
             editing_instruction=editing_instruction,
             editor_notes=None,
             warning=analysis.identity_risk_warning
-            or "Requested instructions risk altering the actual handmade product. "
+            or "Requested instructions risk altering the actual product. "
             "Please revise your instructions to preserve product identity.",
         )
 
-    # 6 & 7. Send image + editing instructions to image-editing-capable model
+    # 5. Send image + editing instructions to image-editing-capable model
     edit_res = run_image_edit_with_fallback(
         image_bytes=processed_bytes,
         mime_type=orig_quality.mime_type,
@@ -107,13 +103,12 @@ def enhance_product_image(
         settings=settings,
     )
 
-    # 8. Validate generated image and save output
+    # 6. Validate generated image and save output
     out_path, out_quality = validate_and_save_output_image(
         edited_bytes=edit_res["image_bytes"],
         settings=settings,
     )
 
-    # 9. Return original + enhanced metadata
     return ImageEnhancementResult(
         enhanced_applied=True,
         original_image_path=orig_path,

@@ -1,4 +1,4 @@
-"""FastAPI endpoint tests for Artifex AI Product Image & Text Enhancement Studio."""
+"""FastAPI endpoint tests for General E-commerce AI Platform."""
 
 import asyncio
 import io
@@ -22,64 +22,82 @@ def _request(method: str, url: str, **kwargs) -> httpx.Response:
 
 
 def _sample_image_bytes() -> bytes:
-    img = Image.new("RGB", (600, 600), color=(165, 85, 55))
+    img = Image.new("RGB", (600, 600), color=(40, 100, 170))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
 
 
-def test_studio_ui_serves_html():
-    res = _request("GET", "/")
-    assert res.status_code == 200
-    assert "Artifex AI Product Image & Text Enhancement Studio" in res.text
-
-
-def test_health_endpoint_does_not_expose_keys():
+def test_health_and_meta_endpoints():
     res = _request("GET", "/health")
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
     assert "providers_configured" in body["data"]["config"]
     assert "openrouter_api_key" not in str(body).lower()
-    assert "google_api_key" not in str(body).lower()
+    assert "pollinations_api_key" not in str(body).lower()
+
+    meta_res = _request("GET", "/api/meta")
+    assert meta_res.status_code == 200
+    meta = meta_res.json()["data"]
+    assert "Electronics and Gadgets" in meta["categories"]
+    assert "White background" in meta["enhancement_options"]
+    assert "Technical" in meta["writing_tones"]
 
 
-def test_enhance_text_rejects_empty_payload():
-    res = _request("POST", "/enhance/text", json={"preferred_language": "English"})
+def test_spa_routes_and_docs_not_shadowed():
+    root_res = _request("GET", "/")
+    assert root_res.status_code == 200
+    assert "<div id=\"root\"></div>" in root_res.text
+
+    spa_res = _request("GET", "/image-enhancement")
+    assert spa_res.status_code == 200
+    assert "<div id=\"root\"></div>" in spa_res.text
+
+    docs_res = _request("GET", "/docs")
+    assert docs_res.status_code == 200
+    assert "SwaggerUIBundle" in docs_res.text
+
+
+def test_generate_description_rejects_empty_payload():
+    res = _request("POST", "/api/description/generate", json={"preferred_language": "English"})
     assert res.status_code == 422
     body = res.json()
     assert body["success"] is False
     assert body["error"]
 
 
-def test_enhance_text_returns_structured_editable_response():
+def test_generate_description_returns_structured_editable_response():
     mock_out = TextEnhancementOutput(
         content=EnhancedProductText(
-            improved_title="Handwoven Cotton Saree with Traditional Border",
-            short_description="Soft handloom cotton saree woven by an artisan.",
-            detailed_description="A handwoven cotton saree featuring a traditional woven border.",
-            key_highlights=["100% handloom cotton", "Woven border"],
-            materials_and_craftsmanship="Woven on a handloom using cotton yarn.",
-            usage_suggestions="Ideal for daily wear and festive occasions.",
-            artisan_craft_story="Woven by a handloom artisan.",
-            seo_keywords=["handwoven saree", "cotton handloom saree"],
-            suggested_tags=["handloom", "saree", "cotton"],
-            missing_info_notes=["Length and blouse piece details were not provided."],
+            seo_title="Ergonomic Wireless Mouse - 2.4GHz Silent Click",
+            short_description="Compact wireless mouse with silent clicks for office and travel.",
+            detailed_description="An ergonomic wireless mouse designed for quiet productivity.",
+            key_highlights=["2.4GHz wireless connection", "Silent click buttons"],
+            features_and_benefits=["Quiet operation for shared workspaces"],
+            specifications_summary="Connectivity: 2.4GHz Wireless",
+            usage_suggestions="Suitable for laptops, desktops, and travel.",
+            target_audience_description="Ideal for office professionals and students.",
+            seo_keywords=["wireless mouse", "silent mouse"],
+            search_tags=["mouse", "wireless", "electronics"],
+            meta_title="Ergonomic Wireless Mouse",
+            meta_description="Compact 2.4GHz wireless mouse with silent click buttons.",
+            missing_info_notes=["DPI range and battery type were not provided."],
             language="Tamil",
         ),
         provider="openrouter",
-        model="google/gemini-2.5-flash",
+        model="google/gemini-3.8-flash",
     )
 
     with patch("app.services.enhancement_service.enhance_product_text", return_value=mock_out):
         res = _request(
             "POST",
-            "/enhance/text",
+            "/api/description/generate",
             json={
-                "product_name": "Handwoven Cotton Saree",
-                "original_description": "Soft cotton saree woven on handloom.",
-                "product_category": "Handloom",
+                "product_name": "Ergonomic Wireless Mouse",
+                "product_category": "Electronics and Gadgets",
                 "preferred_language": "Tamil",
+                "writing_tone": "Professional",
             },
         )
 
@@ -93,12 +111,11 @@ def test_enhance_text_returns_structured_editable_response():
 def test_enhance_image_rejects_unsupported_file_type():
     res = _request(
         "POST",
-        "/enhance/image",
+        "/api/image/enhance",
         files={"image": ("bad.txt", b"hello world", "text/plain")},
         data={
-            "product_category": "Pottery",
-            "enhancement_type": "Professional e-commerce photography",
-            "background_preference": "Pure white",
+            "product_category": "Footwear",
+            "enhancement_options": '["White background"]',
         },
     )
     assert res.status_code == 400
@@ -113,8 +130,8 @@ def test_analyze_image_returns_503_when_no_keys_configured():
     ), patch("app.config.Settings.get_all_google_keys", return_value=[]):
         res = _request(
             "POST",
-            "/analyze/image",
-            files={"image": ("pot.png", _sample_image_bytes(), "image/png")},
+            "/api/image/analyze",
+            files={"image": ("shoe.png", _sample_image_bytes(), "image/png")},
         )
     assert res.status_code == 503
     body = res.json()
@@ -122,28 +139,26 @@ def test_analyze_image_returns_503_when_no_keys_configured():
     assert "No multimodal AI provider is configured" in body["error"]
 
 
-def test_enhance_studio_one_click_generates_image_and_text():
+def test_generate_listing_combined_endpoint():
     mock_image_result = {
         "enhanced_applied": True,
         "original_image": {
             "filename": "orig_test.png",
-            "path": "input_images/orig_test.png",
             "url": "/input_images/orig_test.png",
             "quality": {},
         },
         "enhanced_image": {
             "filename": "enhanced_test.jpg",
-            "path": "output_images/enhanced_test.jpg",
             "url": "/output_images/enhanced_test.jpg",
             "quality": {},
         },
         "analysis": {
-            "identified_product": "Handcrafted terracotta pot",
-            "visible_materials": ["Natural red clay"],
-            "dominant_colours": ["Terracotta red"],
-            "textures_and_patterns": "Matte clay surface",
-            "shape_and_structure": "Round pot",
-            "handmade_characteristics": "Wheel-thrown rings",
+            "identified_product": "Running sneakers",
+            "visible_materials": ["Mesh fabric", "Rubber sole"],
+            "dominant_colours": ["Navy blue", "White"],
+            "surface_and_design_details": "Breathable mesh upper",
+            "branding_and_labels": "None visible",
+            "shape_and_structure": "Low-top athletic sneaker",
             "current_photo_issues": [],
             "is_safe_to_edit": True,
             "identity_risk_warning": None,
@@ -158,16 +173,19 @@ def test_enhance_studio_one_click_generates_image_and_text():
     }
     mock_text_result = {
         "editable_content": {
-            "improved_title": "Handcrafted Natural Red Clay Terracotta Pot",
-            "short_description": "Wheel-thrown terracotta pot.",
-            "detailed_description": "A handcrafted terracotta pot made from natural red clay.",
-            "key_highlights": ["Natural red clay", "Wheel-thrown"],
-            "materials_and_craftsmanship": "Made from natural red clay.",
-            "usage_suggestions": "Ideal for storing water or decor.",
-            "artisan_craft_story": "Handcrafted by an artisan potter.",
-            "seo_keywords": ["terracotta pot", "clay pot"],
-            "suggested_tags": ["terracotta", "handmade"],
-            "missing_info_notes": ["Dimensions were not provided."],
+            "seo_title": "Navy Blue Breathable Mesh Running Sneakers",
+            "short_description": "Lightweight running sneakers with breathable mesh upper.",
+            "detailed_description": "Designed for comfort, these navy blue running sneakers feature a breathable mesh upper and rubber sole.",
+            "key_highlights": ["Breathable mesh upper", "Rubber sole"],
+            "features_and_benefits": ["Mesh upper supports airflow during runs"],
+            "specifications_summary": "Materials: Mesh fabric, Rubber sole | Colour: Navy blue, White",
+            "usage_suggestions": "Ideal for running, walking, and gym workouts.",
+            "target_audience_description": "Suitable for runners and everyday active wearers.",
+            "seo_keywords": ["running sneakers", "mesh running shoes"],
+            "search_tags": ["sneakers", "footwear", "running"],
+            "meta_title": "Navy Blue Mesh Running Sneakers",
+            "meta_description": "Breathable navy blue mesh running sneakers with rubber sole.",
+            "missing_info_notes": ["Available sizes were not provided."],
             "language": "English",
         },
         "provider": "openrouter",
@@ -180,14 +198,14 @@ def test_enhance_studio_one_click_generates_image_and_text():
     ):
         res = _request(
             "POST",
-            "/enhance/studio",
-            files={"image": ("pot.png", _sample_image_bytes(), "image/png")},
+            "/api/product/generate-listing",
+            files={"image": ("sneaker.png", _sample_image_bytes(), "image/png")},
             data={
-                "product_name": "Terracotta Pot",
-                "product_category": "Terracotta",
-                "enhancement_type": "Professional e-commerce photography",
-                "background_preference": "Pure white",
+                "product_name": "Navy Running Sneakers",
+                "product_category": "Footwear",
+                "enhancement_options": '["White background","Sharpness and detail improvement"]',
                 "preferred_language": "English",
+                "writing_tone": "Professional",
             },
         )
 
@@ -195,6 +213,6 @@ def test_enhance_studio_one_click_generates_image_and_text():
     body = res.json()
     assert body["success"] is True
     assert body["data"]["image_result"]["enhanced_applied"] is True
-    assert body["data"]["text_result"]["editable_content"]["improved_title"] == (
-        "Handcrafted Natural Red Clay Terracotta Pot"
+    assert body["data"]["text_result"]["editable_content"]["seo_title"] == (
+        "Navy Blue Breathable Mesh Running Sneakers"
     )
