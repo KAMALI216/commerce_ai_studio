@@ -1,15 +1,44 @@
-"""Cloudflare Workers AI image-editing integration."""
+"""Cloudflare Workers AI integration for text, vision analysis, and image editing."""
 
 import base64
 from typing import Optional, Tuple
 
 import httpx
+from langchain_openai import ChatOpenAI
 
 from app.config import Settings, get_settings
 
 
 class CloudflareNotConfiguredError(RuntimeError):
     """Raised when CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing."""
+
+
+def create_cloudflare_chat_model(
+    model_name: Optional[str] = None,
+    temperature: float = 0.35,
+    max_tokens: Optional[int] = 2048,
+    settings: Optional[Settings] = None,
+) -> ChatOpenAI:
+    """Create a configured LangChain ChatOpenAI instance pointed at Cloudflare Workers AI."""
+    cfg = settings or get_settings()
+    if (
+        not cfg.has_cloudflare
+        or cfg.cloudflare_api_token is None
+        or cfg.cloudflare_account_id is None
+    ):
+        raise CloudflareNotConfiguredError(
+            "CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not configured in .env."
+        )
+
+    return ChatOpenAI(
+        model=model_name or cfg.text_cloudflare_model,
+        api_key=cfg.cloudflare_api_token.get_secret_value(),
+        base_url=f"https://api.cloudflare.com/client/v4/accounts/{cfg.cloudflare_account_id}/ai/v1",
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout=min(cfg.request_timeout_seconds, 45),
+        max_retries=1,
+    )
 
 
 def edit_image_via_cloudflare(

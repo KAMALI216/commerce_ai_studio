@@ -1,17 +1,26 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, FileText, Loader2, Sparkles } from 'lucide-react';
 import { CategorySelector } from '../components/common/CategorySelector';
 import { EditableListingOutput } from '../components/description-generator/EditableListingOutput';
+import { ImageDropzone } from '../components/image-enhancement/ImageDropzone';
 import { useStudioMetadata } from '../hooks/useStudioMetadata';
 import { generateProductDescription } from '../services/descriptionService';
-import type { ActivityItem, EnhancedProductText } from '../types/studio';
+import { analyzeProductImage } from '../services/imageService';
+import type { EnhancedProductText } from '../types/studio';
 
-interface DescriptionGeneratorPageProps {
-  onActivity: (item: Omit<ActivityItem, 'id' | 'timestamp'>) => void;
-}
+const inputCls =
+  'mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
 
-export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPageProps) {
+const selectCls =
+  'mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#1F2937] focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
+
+export function DescriptionGeneratorPage() {
   const metadata = useStudioMetadata();
+
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [confidenceNotes, setConfidenceNotes] = useState<string[]>([]);
 
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState('Electronics and Gadgets');
@@ -20,16 +29,13 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
   const [productType, setProductType] = useState('');
   const [material, setMaterial] = useState('');
   const [colour, setColour] = useState('');
-  const [dimensions, setDimensions] = useState('');
-  const [weight, setWeight] = useState('');
   const [keyFeatures, setKeyFeatures] = useState('');
-  const [specifications, setSpecifications] = useState('');
-  const [intendedUse, setIntendedUse] = useState('');
-  const [targetAudience, setTargetAudience] = useState('');
-  const [price, setPrice] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
   const [language, setLanguage] = useState('English');
   const [tone, setTone] = useState('Professional');
+
+  // Ref tracks manually edited fields so async AI extraction never overwrites user edits
+  const dirtyRef = useRef<Record<string, boolean>>({});
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,10 +45,43 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
   const effectiveCategory =
     category === 'Other' && customCategory.trim() ? customCategory.trim() : category;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const markDirty = (field: string) => {
+    dirtyRef.current[field] = true;
+  };
+
+  const handleImageSelect = async (selectedFile: File | null, url: string | null) => {
+    setFile(selectedFile);
+    setPreviewUrl(url);
+    setConfidenceNotes([]);
+    if (!selectedFile) return;
+
+    setExtracting(true);
+    setError(null);
+    try {
+      const res = await analyzeProductImage({ file: selectedFile });
+      const af = res.autofill;
+      if (af.product_name && !dirtyRef.current.productName) setProductName(af.product_name);
+      if (af.product_category && !dirtyRef.current.category) setCategory(af.product_category);
+      if (af.product_type && !dirtyRef.current.productType) setProductType(af.product_type);
+      if (af.colour && !dirtyRef.current.colour) setColour(af.colour);
+      if (af.material && !dirtyRef.current.material) setMaterial(af.material);
+      if (af.brand_name && !dirtyRef.current.brandName) setBrandName(af.brand_name);
+      if (af.key_features && !dirtyRef.current.keyFeatures) setKeyFeatures(af.key_features);
+      if (af.confidence_notes?.length) setConfidenceNotes(af.confidence_notes);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Auto-extraction failed. You can still enter fields manually.'
+      );
+    } finally {
+      setExtracting(false);
+    }
+  };
+
+  const runGenerate = async () => {
     if (!productName.trim() && !keyFeatures.trim() && !additionalNotes.trim()) {
-      setError('Please enter at least a Product Name, Key Features, or Additional Notes.');
+      setError('Please upload a product image or enter a Product Name / Key Features.');
       return;
     }
 
@@ -56,13 +95,7 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
         product_type: productType || undefined,
         material: material || undefined,
         colour: colour || undefined,
-        dimensions: dimensions || undefined,
-        weight: weight || undefined,
         key_features: keyFeatures || undefined,
-        specifications: specifications || undefined,
-        intended_use: intendedUse || undefined,
-        target_audience: targetAudience || undefined,
-        price: price || undefined,
         additional_notes: additionalNotes || undefined,
         preferred_language: language,
         writing_tone: tone,
@@ -70,11 +103,6 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
 
       setOutput(data.editable_content);
       setProviderMeta({ provider: data.provider, model: data.model });
-      onActivity({
-        type: 'description',
-        title: data.editable_content.seo_title || productName || 'Product Listing',
-        category: effectiveCategory,
-      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Description generation failed.');
     } finally {
@@ -85,28 +113,60 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">AI Product Description Generator</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Generate accurate, SEO-optimized product titles, descriptions, highlights, and
-          meta tags in English, Hindi, or Tamil—without invented claims.
+        <h1 className="text-xl font-bold text-[#111827] sm:text-2xl">
+          Description Generator
+        </h1>
+        <p className="mt-1 text-sm text-[#4B5563]">
+          Upload a product photo to auto-extract details, edit any field, and generate SEO
+          listing copy.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <form
-          onSubmit={handleSubmit}
-          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            runGenerate();
+          }}
+          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5"
         >
+          <ImageDropzone
+            file={file}
+            previewUrl={previewUrl}
+            onSelectFile={handleImageSelect}
+          />
+
+          {extracting && (
+            <div className="flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Analyzing image and auto-filling product details...
+            </div>
+          )}
+
+          {confidenceNotes.length > 0 && (
+            <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-xs text-indigo-900">
+              <p className="font-semibold">AI Visual Suggestions (Editable):</p>
+              <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                {confidenceNotes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Product Name *
+            <label className="block text-sm font-medium text-[#1F2937]">
+              Product Name
             </label>
             <input
               type="text"
               value={productName}
-              onChange={(e) => setProductName(e.target.value)}
-              placeholder="e.g., Wireless Noise-Cancelling Headphones"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              onChange={(e) => {
+                markDirty('productName');
+                setProductName(e.target.value);
+              }}
+              placeholder="Auto-filled from photo or enter manually"
+              className={inputCls}
             />
           </div>
 
@@ -114,38 +174,108 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
             categories={metadata.categories}
             value={category}
             customCategory={customCategory}
-            onChange={setCategory}
+            onChange={(val) => {
+              markDirty('category');
+              setCategory(val);
+            }}
             onCustomChange={setCustomCategory}
           />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Output Language
-              </label>
+              <label className="block text-xs font-semibold text-[#1F2937]">Colour</label>
+              <input
+                type="text"
+                value={colour}
+                onChange={(e) => {
+                  markDirty('colour');
+                  setColour(e.target.value);
+                }}
+                placeholder="Visible colour"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#1F2937]">Material</label>
+              <input
+                type="text"
+                value={material}
+                onChange={(e) => {
+                  markDirty('material');
+                  setMaterial(e.target.value);
+                }}
+                placeholder="Material (if known)"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#1F2937]">Brand (Optional)</label>
+              <input
+                type="text"
+                value={brandName}
+                onChange={(e) => {
+                  markDirty('brandName');
+                  setBrandName(e.target.value);
+                }}
+                placeholder="Visible brand name"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#1F2937]">Product Type</label>
+              <input
+                type="text"
+                value={productType}
+                onChange={(e) => {
+                  markDirty('productType');
+                  setProductType(e.target.value);
+                }}
+                placeholder="e.g. Wireless Headset"
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#1F2937]">
+              Key Features / Visual Notes
+            </label>
+            <textarea
+              rows={3}
+              value={keyFeatures}
+              onChange={(e) => {
+                markDirty('keyFeatures');
+                setKeyFeatures(e.target.value);
+              }}
+              placeholder="Visible features or seller notes..."
+              className={inputCls}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#1F2937]">Language</label>
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                className={selectCls}
               >
-                {metadata.languages.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
+                {metadata.languages.map((l) => (
+                  <option key={l} value={l} className="text-[#1F2937]">
+                    {l}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Writing Tone
-              </label>
+              <label className="block text-xs font-semibold text-[#1F2937]">Writing Style</label>
               <select
                 value={tone}
                 onChange={(e) => setTone(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                className={selectCls}
               >
                 {metadata.writing_tones.map((t) => (
-                  <option key={t} value={t}>
+                  <option key={t} value={t} className="text-[#1F2937]">
                     {t}
                   </option>
                 ))}
@@ -153,143 +283,16 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Brand Name (Optional)
-              </label>
-              <input
-                type="text"
-                value={brandName}
-                onChange={(e) => setBrandName(e.target.value)}
-                placeholder="e.g., SoundPeak"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Product Type (Optional)
-              </label>
-              <input
-                type="text"
-                value={productType}
-                onChange={(e) => setProductType(e.target.value)}
-                placeholder="e.g., Over-ear Bluetooth headset"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Material (Optional)
-              </label>
-              <input
-                type="text"
-                value={material}
-                onChange={(e) => setMaterial(e.target.value)}
-                placeholder="e.g., ABS plastic, memory foam"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Colour (Optional)
-              </label>
-              <input
-                type="text"
-                value={colour}
-                onChange={(e) => setColour(e.target.value)}
-                placeholder="e.g., Matte Black"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Dimensions (Optional)
-              </label>
-              <input
-                type="text"
-                value={dimensions}
-                onChange={(e) => setDimensions(e.target.value)}
-                placeholder="e.g., 19 x 16 x 8 cm"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Weight / Price (Optional)
-              </label>
-              <div className="mt-1 flex gap-2">
-                <input
-                  type="text"
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  placeholder="240g"
-                  className="w-1/2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                />
-                <input
-                  type="text"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  placeholder="$79"
-                  className="w-1/2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                />
-              </div>
-            </div>
-          </div>
-
           <div>
-            <label className="block text-xs font-medium text-slate-600">
-              Key Features (Optional)
+            <label className="block text-xs font-semibold text-[#1F2937]">
+              Additional Notes (Optional)
             </label>
-            <textarea
-              rows={2}
-              value={keyFeatures}
-              onChange={(e) => setKeyFeatures(e.target.value)}
-              placeholder="e.g., Active noise cancellation, 30-hour battery, USB-C fast charging"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Intended Use (Optional)
-              </label>
-              <input
-                type="text"
-                value={intendedUse}
-                onChange={(e) => setIntendedUse(e.target.value)}
-                placeholder="e.g., Travel, work calls, music"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Target Audience (Optional)
-              </label>
-              <input
-                type="text"
-                value={targetAudience}
-                onChange={(e) => setTargetAudience(e.target.value)}
-                placeholder="e.g., Remote workers, travelers"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-600">
-              Specifications / Additional Notes (Optional)
-            </label>
-            <textarea
-              rows={2}
-              value={additionalNotes || specifications}
-              onChange={(e) => {
-                setAdditionalNotes(e.target.value);
-                setSpecifications(e.target.value);
-              }}
-              placeholder="Any extra specs, warranty, or seller notes..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            <input
+              type="text"
+              value={additionalNotes}
+              onChange={(e) => setAdditionalNotes(e.target.value)}
+              placeholder="Any extra context..."
+              className={inputCls}
             />
           </div>
 
@@ -302,39 +305,40 @@ export function DescriptionGeneratorPage({ onActivity }: DescriptionGeneratorPag
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || extracting}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
           >
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Generating Listing...
+                Generating Description...
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
-                Generate Product Description
+                Generate Description
               </>
             )}
           </button>
         </form>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
           {!output ? (
-            <div className="flex min-h-[420px] flex-col items-center justify-center text-center text-slate-400">
-              <FileText className="mb-3 h-10 w-10 text-slate-300" />
-              <p className="text-sm font-medium text-slate-600">
-                Editable AI-generated listing will appear here
+            <div className="flex min-h-[380px] flex-col items-center justify-center text-center">
+              <FileText className="mb-3 h-9 w-9 text-slate-300" />
+              <p className="text-sm font-medium text-[#1F2937]">
+                Editable product description will appear here
               </p>
-              <p className="mt-1 max-w-sm text-xs text-slate-400">
-                Fill in your product details on the left and click Generate Product
-                Description.
+              <p className="mt-1 text-xs text-[#4B5563]">
+                Upload a photo or enter details on the left and click Generate Description.
               </p>
             </div>
           ) : (
             <EditableListingOutput
               value={output}
               onChange={setOutput}
+              onRegenerate={runGenerate}
+              loading={loading}
               providerMeta={providerMeta}
             />
           )}

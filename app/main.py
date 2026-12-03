@@ -1,4 +1,4 @@
-"""FastAPI application entry point serving API routes, media files, and the React SPA."""
+"""FastAPI application entry point serving API routes, media/brand assets, and the React SPA."""
 
 from pathlib import Path
 
@@ -13,26 +13,22 @@ from app.config import get_settings
 
 settings = get_settings()
 FRONTEND_DIST_DIR = settings.project_root / "frontend" / "dist"
+BRAND_ASSETS_DIR = settings.project_root / "src_image"
 
 app = FastAPI(
-    title="CommerceAI Studio — E-commerce Image & Product Description Platform",
-    description=(
-        "General-purpose E-commerce AI Product Image Enhancement and "
-        "SEO Product Description Generator."
-    ),
-    version="2.0.0",
+    title="CommerceAIStudio API",
+    description="AI-powered E-commerce Product Image Enhancement & Listing Platform.",
+    version="3.0.0",
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
 )
 
-# Allow local Vite dev server during development mode
+# Allow local Vite dev server and Expo mobile devices on LAN
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
-        "http://127.0.0.1:8000",
-        "http://localhost:8000",
-    ],
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -73,6 +69,13 @@ app.mount(
     name="output_images",
 )
 
+if BRAND_ASSETS_DIR.exists():
+    app.mount(
+        "/brand",
+        StaticFiles(directory=str(BRAND_ASSETS_DIR)),
+        name="brand_assets",
+    )
+
 if (FRONTEND_DIST_DIR / "assets").exists():
     app.mount(
         "/assets",
@@ -83,8 +86,10 @@ if (FRONTEND_DIST_DIR / "assets").exists():
 
 @app.get("/{full_path:path}", include_in_schema=False)
 async def serve_spa(full_path: str):
-    """Serve the built React SPA without shadowing API routes or Swagger /docs."""
-    if full_path.startswith(("api/", "docs", "redoc", "openapi.json", "health", "input_images/", "output_images/")):
+    """Serve the built React SPA without shadowing API routes."""
+    if full_path.startswith(
+        ("api/", "docs", "redoc", "openapi.json", "health", "input_images/", "output_images/", "brand/")
+    ):
         raise HTTPException(status_code=404, detail="Not found")
 
     if FRONTEND_DIST_DIR.exists():
@@ -98,10 +103,9 @@ async def serve_spa(full_path: str):
     return HTMLResponse(
         content=(
             "<html><body style='font-family:system-ui;padding:40px;max-width:640px;margin:auto'>"
-            "<h2>CommerceAI Studio Backend Running</h2>"
-            "<p>Frontend production build not found at <code>frontend/dist</code>.</p>"
-            "<p>Run <code>cd frontend && npm run build</code> to serve the integrated UI at "
-            "<a href='/'>http://127.0.0.1:8000/</a>, or use <a href='/docs'>/docs</a>.</p>"
+            "<h2>CommerceAIStudio Backend Running</h2>"
+            "<p>Build the web frontend with <code>cd frontend && npm run build</code> "
+            "to load CommerceAIStudio at <a href='/'>http://127.0.0.1:8000/</a>.</p>"
             "</body></html>"
         ),
         status_code=200,

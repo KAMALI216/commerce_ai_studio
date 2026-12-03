@@ -1,6 +1,22 @@
 import type { APIResponse, StudioMetadata } from '../types/studio';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+function resolveApiBase(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
+  if (configured) return configured;
+
+  if (typeof window !== 'undefined') {
+    const { hostname, port } = window.location;
+    // In integrated mode (served from FastAPI on :8000) or Vite proxy on localhost/127.0.0.1,
+    // relative URLs work directly. When opened from another LAN device on Vite (:5173),
+    // target the backend on port 8000 at the same hostname.
+    if (port === '5173' && hostname !== 'localhost' && hostname !== '127.0.0.1') {
+      return `http://${hostname}:8000`;
+    }
+  }
+  return '';
+}
+
+const API_BASE = resolveApiBase();
 
 export function resolveAssetUrl(path: string): string {
   if (!path) return '';

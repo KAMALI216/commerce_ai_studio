@@ -12,6 +12,7 @@ export default defineConfig({
       '/health': 'http://127.0.0.1:8000',
       '/input_images': 'http://127.0.0.1:8000',
       '/output_images': 'http://127.0.0.1:8000',
+      '/brand': 'http://127.0.0.1:8000',
     },
   },
 });

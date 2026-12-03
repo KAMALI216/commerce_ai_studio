@@ -1,15 +1,40 @@
-"""Pollinations.ai image-editing integration using /v1/images/edits."""
+"""Pollinations.ai integration for text, vision analysis, and image editing."""
 
 import base64
 from typing import Optional, Tuple
 
 import httpx
+from langchain_openai import ChatOpenAI
 
 from app.config import Settings, get_settings
 
 
 class PollinationsNotConfiguredError(RuntimeError):
     """Raised when POLLINATIONS_API_KEY is missing or placeholder."""
+
+
+def create_pollinations_chat_model(
+    model_name: Optional[str] = None,
+    temperature: float = 0.35,
+    max_tokens: Optional[int] = 2048,
+    settings: Optional[Settings] = None,
+) -> ChatOpenAI:
+    """Create a configured LangChain ChatOpenAI instance pointed at Pollinations."""
+    cfg = settings or get_settings()
+    if not cfg.has_pollinations or cfg.pollinations_api_key is None:
+        raise PollinationsNotConfiguredError(
+            "POLLINATIONS_API_KEY is not configured. Set it in your .env file."
+        )
+
+    return ChatOpenAI(
+        model=model_name or cfg.text_pollinations_model,
+        api_key=cfg.pollinations_api_key.get_secret_value(),
+        base_url="https://gen.pollinations.ai/v1",
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout=min(cfg.request_timeout_seconds, 45),
+        max_retries=1,
+    )
 
 
 def edit_image_via_pollinations(

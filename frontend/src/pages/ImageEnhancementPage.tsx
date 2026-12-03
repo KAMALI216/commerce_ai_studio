@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
-  Check,
+  ChevronDown,
+  ChevronUp,
   Loader2,
-  ScanSearch,
   Sparkles,
 } from 'lucide-react';
 import { CategorySelector } from '../components/common/CategorySelector';
-import { BeforeAfterSlider } from '../components/image-enhancement/BeforeAfterSlider';
+import { EnhancementOptionsDropdown } from '../components/image-enhancement/EnhancementOptionsDropdown';
 import { ImageDropzone } from '../components/image-enhancement/ImageDropzone';
+import { ThreeImageGallery } from '../components/image-enhancement/ThreeImageGallery';
 import { useStudioMetadata } from '../hooks/useStudioMetadata';
+import { useTheme } from '../hooks/useTheme';
+import { resolveAssetUrl } from '../services/api';
 import { analyzeProductImage, enhanceProductImage } from '../services/imageService';
-import type { ActivityItem, ImageEnhancementData } from '../types/studio';
+import type { ImageEnhancementData } from '../types/studio';
 
-interface ImageEnhancementPageProps {
-  onActivity: (item: Omit<ActivityItem, 'id' | 'timestamp'>) => void;
-}
+const inputCls =
+  'w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
 
-export function ImageEnhancementPage({ onActivity }: ImageEnhancementPageProps) {
+export function ImageEnhancementPage() {
   const metadata = useStudioMetadata();
+  const { darkMode } = useTheme();
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [category, setCategory] = useState('Fashion and Clothing');
@@ -29,162 +32,261 @@ export function ImageEnhancementPage({ onActivity }: ImageEnhancementPageProps) 
     'Brightness and lighting correction',
   ]);
   const [instructions, setInstructions] = useState('');
+  const [height, setHeight] = useState('');
+  const [width, setWidth] = useState('');
+  const [depth, setDepth] = useState('');
+  const [weight, setWeight] = useState('');
+  const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
+  const [estimatedDims, setEstimatedDims] = useState<{
+    confidence?: string;
+    note?: string;
+    isEstimated: boolean;
+  }>({ isEstimated: false });
+  const [useEstimatedDimensions, setUseEstimatedDimensions] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const [loading, setLoading] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [loadingRole, setLoadingRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImageEnhancementData | null>(null);
-  const [approved, setApproved] = useState(false);
 
   const effectiveCategory =
     category === 'Other' && customCategory.trim() ? customCategory.trim() : category;
 
-  const toggleOption = (option: string) => {
-    setSelectedOptions((prev) =>
-      prev.includes(option) ? prev.filter((o) => o !== option) : [...prev, option]
-    );
+  const handleSelectFile = async (selectedFile: File | null, url: string | null) => {
+    setFile(selectedFile);
+    setPreviewUrl(url);
+    setResult(null);
+    setError(null);
+    if (!selectedFile) return;
+
+    setExtracting(true);
+    try {
+      const res = await analyzeProductImage({ file: selectedFile });
+      const af = res.autofill;
+      if (af.product_category && !dirtyFields.category) {
+        setCategory(af.product_category);
+      }
+      const hasEstimates = Boolean(af.estimated_height || af.estimated_width || af.estimated_depth);
+      if (hasEstimates) {
+        if (!dirtyFields.height && af.estimated_height) setHeight(af.estimated_height);
+        if (!dirtyFields.width && af.estimated_width) setWidth(af.estimated_width);
+        if (!dirtyFields.depth && af.estimated_depth) setDepth(af.estimated_depth);
+        setEstimatedDims({
+          confidence: af.dimension_confidence,
+          note: af.dimension_estimation_note || 'AI-estimated dimensions. Please verify before publishing.',
+          isEstimated: true,
+        });
+        setShowAdvanced(true);
+      }
+    } catch {
+      // Allow manual entry even if pre-analysis fails
+    } finally {
+      setExtracting(false);
+    }
   };
 
-  const handleEnhance = async () => {
+  const runEnhance = async (roles?: Array<'main' | 'alternate' | 'dimensions'>) => {
     if (!file) {
       setError('Please upload a product photograph first.');
       return;
     }
     setError(null);
-    setApproved(false);
-    setLoading(true);
+    setLoadingRole(roles && roles.length === 1 ? roles[0] : 'all');
     try {
+      const userEditedDims = Boolean(dirtyFields.height || dirtyFields.width || dirtyFields.depth);
+      const sendHeight = userEditedDims || useEstimatedDimensions ? height : '';
+      const sendWidth = userEditedDims || useEstimatedDimensions ? width : '';
+      const sendDepth = userEditedDims || useEstimatedDimensions ? depth : '';
+
       const data = await enhanceProductImage({
         file,
         productCategory: effectiveCategory,
         enhancementOptions: selectedOptions,
         additionalInstructions: instructions,
+        height: sendHeight,
+        width: sendWidth,
+        depth: sendDepth,
+        weight,
+        useEstimatedDimensions: useEstimatedDimensions && !userEditedDims,
+        roles,
       });
-      setResult(data);
-      onActivity({
-        type: 'image',
-        title: data.analysis.identified_product || file.name,
-        category: effectiveCategory,
-        previewUrl: data.enhanced_image?.url || data.original_image.url,
-      });
+
+      if (roles && roles.length === 1 && result) {
+        const key = roles[0];
+        setResult({
+          ...result,
+          variants: {
+            ...result.variants,
+            [key]: data.variants[key],
+          },
+        });
+      } else {
+        setResult(data);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Image enhancement failed.');
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleAnalyzeOnly = async () => {
-    if (!file) {
-      setError('Please upload a product photograph first.');
-      return;
-    }
-    setError(null);
-    setAnalyzing(true);
-    try {
-      const data = await analyzeProductImage({
-        file,
-        productCategory: effectiveCategory,
-        enhancementOptions: selectedOptions,
-        additionalInstructions: instructions,
-      });
-      setResult({
-        enhanced_applied: false,
-        original_image: data.original_image,
-        enhanced_image: null,
-        analysis: data.analysis,
-        editing_instruction: '',
-        editor_notes: null,
-        warning: data.analysis.identity_risk_warning,
-        providers: {
-          analysis: { provider: data.provider, model: data.model },
-          edit: null,
-        },
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Image analysis failed.');
-    } finally {
-      setAnalyzing(false);
+      setLoadingRole(null);
     }
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">AI Product Image Enhancement</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Transform raw product photos into marketplace-ready visuals while preserving shape,
-          materials, colour, and branding.
+        <h1 className={`text-xl font-bold sm:text-2xl ${darkMode ? 'text-white' : 'text-[#111827]'}`}>
+          Image Studio
+        </h1>
+        <p className={`mt-1 text-sm ${darkMode ? 'text-slate-300' : 'text-[#4B5563]'}`}>
+          Upload one product photo to generate Main Image, Alternate View, and Dimensions.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Controls */}
-        <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-4 text-[#111827]">
           <ImageDropzone
             file={file}
             previewUrl={previewUrl}
-            onSelectFile={(f, url) => {
-              setFile(f);
-              setPreviewUrl(url);
-              setResult(null);
-              setError(null);
-            }}
+            onSelectFile={handleSelectFile}
           />
+
+          {extracting && (
+            <div className="flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Analyzing product category & estimating dimensions...
+            </div>
+          )}
 
           <CategorySelector
             categories={metadata.categories}
             value={category}
             customCategory={customCategory}
-            onChange={setCategory}
+            onChange={(val) => {
+              setDirtyFields((d) => ({ ...d, category: true }));
+              setCategory(val);
+            }}
             onCustomChange={setCustomCategory}
           />
 
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-slate-700">
-              Enhancement Options (combine multiple)
-            </label>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {metadata.enhancement_options.map((opt) => {
-                const active = selectedOptions.includes(opt);
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => toggleOption(opt)}
-                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition ${
-                      active
-                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                        active
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {active && <Check className="h-3 w-3" />}
-                    </span>
-                    <span className="leading-tight">{opt}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <EnhancementOptionsDropdown
+            options={metadata.enhancement_options}
+            selected={selectedOptions}
+            onChange={setSelectedOptions}
+          />
 
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-slate-700">
-              Additional Enhancement Instructions (Optional)
+          <div>
+            <label className="mb-1 block text-sm font-medium text-[#1F2937]">
+              Instructions (Optional)
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
-              placeholder="e.g., Soften harsh shadows under the product, keep matte texture natural"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              placeholder="e.g., Soft shadow on pure white background"
+              className={inputCls}
             />
+          </div>
+
+          <div className="rounded-xl border border-[#CBD5E1] bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((s) => !s)}
+              className="flex w-full items-center justify-between px-3 py-2.5 text-xs font-semibold text-[#1F2937]"
+            >
+              <span>Verified Dimensions (Optional)</span>
+              {showAdvanced ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+
+            {showAdvanced && (
+              <div className="space-y-3 border-t border-slate-200 p-3">
+                {estimatedDims.isEstimated && !(dirtyFields.height || dirtyFields.width || dirtyFields.depth) && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-1.5">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span>AI-estimated dimensions</span>
+                      {estimatedDims.confidence && (
+                        <span className="rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px]">
+                          Confidence: {estimatedDims.confidence}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px]">{estimatedDims.note}</p>
+                    <label className="flex items-center gap-2 text-[11px] font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useEstimatedDimensions}
+                        onChange={(e) => setUseEstimatedDimensions(e.target.checked)}
+                        className="rounded border-[#CBD5E1] text-indigo-600 focus:ring-indigo-500"
+                      />
+                      Approve & use AI-estimated dimensions in Dimension Image
+                    </label>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#1F2937]">
+                      Height {estimatedDims.isEstimated && !dirtyFields.height ? '(AI-estimated)' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      value={height}
+                      onChange={(e) => {
+                        setDirtyFields((d) => ({ ...d, height: true }));
+                        setHeight(e.target.value);
+                      }}
+                      placeholder="e.g. 20 cm"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#1F2937]">
+                      Width {estimatedDims.isEstimated && !dirtyFields.width ? '(AI-estimated)' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      value={width}
+                      onChange={(e) => {
+                        setDirtyFields((d) => ({ ...d, width: true }));
+                        setWidth(e.target.value);
+                      }}
+                      placeholder="e.g. 15 cm"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#1F2937]">
+                      Depth {estimatedDims.isEstimated && !dirtyFields.depth ? '(AI-estimated)' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      value={depth}
+                      onChange={(e) => {
+                        setDirtyFields((d) => ({ ...d, depth: true }));
+                        setDepth(e.target.value);
+                      }}
+                      placeholder="Optional"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#1F2937]">
+                      Weight
+                    </label>
+                    <input
+                      type="text"
+                      value={weight}
+                      onChange={(e) => setWeight(e.target.value)}
+                      placeholder="Optional"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {error && (
@@ -194,57 +296,50 @@ export function ImageEnhancementPage({ onActivity }: ImageEnhancementPageProps) 
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2.5 pt-1">
-            <button
-              type="button"
-              disabled={loading || analyzing || !file}
-              onClick={handleEnhance}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Enhancing Image...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Enhance Image
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              disabled={loading || analyzing || !file}
-              onClick={handleAnalyzeOnly}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {analyzing ? (
+          <button
+            type="button"
+            disabled={Boolean(loadingRole) || !file}
+            onClick={() => runEnhance()}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {loadingRole === 'all' ? (
+              <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ScanSearch className="h-4 w-4" />
-              )}
-              Analyze
-            </button>
-          </div>
+                Generating 3 Product Images...
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4" />
+                Enhance Image (Generate 3)
+              </>
+            )}
+          </button>
         </div>
 
-        {/* Results */}
-        <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
-          {!result ? (
-            <div className="flex min-h-[420px] flex-col items-center justify-center text-center text-slate-400">
-              <Sparkles className="mb-3 h-10 w-10 text-slate-300" />
-              <p className="text-sm font-medium text-slate-600">
-                Enhanced image & comparison slider will appear here
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-8">
+          {loadingRole === 'all' && !result ? (
+            <div className="flex min-h-[380px] flex-col items-center justify-center gap-3 text-center">
+              <img
+                src={resolveAssetUrl('/brand/logo.png')}
+                alt="Loading"
+                className="h-12 w-auto animate-pulse object-contain"
+              />
+              <p className="text-sm font-medium text-[#1F2937]">
+                Generating Main Image, Alternate View & Dimensions...
               </p>
-              <p className="mt-1 max-w-sm text-xs text-slate-400">
-                Upload a product photograph on the left, choose your enhancement options, and
-                click Enhance Image.
+            </div>
+          ) : !result ? (
+            <div className="flex min-h-[380px] flex-col items-center justify-center text-center">
+              <Sparkles className="mb-3 h-9 w-9 text-slate-300" />
+              <p className="text-sm font-medium text-[#1F2937]">
+                Your 3 enhanced product images will appear here
+              </p>
+              <p className="mt-1 text-xs text-[#4B5563]">
+                Upload a product photo and click Enhance Image (Generate 3).
               </p>
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {result.warning && (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -252,54 +347,13 @@ export function ImageEnhancementPage({ onActivity }: ImageEnhancementPageProps) 
                 </div>
               )}
 
-              {result.enhanced_applied && result.enhanced_image ? (
-                <BeforeAfterSlider
-                  originalUrl={result.original_image.url}
-                  enhancedUrl={result.enhanced_image.url}
-                  enhancedFilename={result.enhanced_image.filename}
-                  onRegenerate={handleEnhance}
-                  onApprove={() => setApproved((prev) => !prev)}
-                  approved={approved}
-                  loading={loading}
-                />
-              ) : (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
-                  <p className="text-xs font-medium text-slate-600">
-                    Image analyzed (no enhancement image generated).
-                  </p>
-                </div>
-              )}
-
-              {/* AI Visual Identity Breakdown */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">
-                    AI Product Identity Analysis: {result.analysis.identified_product}
-                  </span>
-                  <span className="text-slate-500">
-                    {result.providers.analysis.provider}
-                    {result.providers.edit ? ` → ${result.providers.edit.provider}` : ''}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-slate-600">
-                  <div>
-                    <span className="font-semibold text-slate-700">Materials: </span>
-                    {result.analysis.visible_materials.join(', ') || 'Not specified'}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-700">Colours: </span>
-                    {result.analysis.dominant_colours.join(', ') || 'Not specified'}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-700">Branding/Labels: </span>
-                    {result.analysis.branding_and_labels}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-700">Detected Issues: </span>
-                    {result.analysis.current_photo_issues.join(', ') || 'None'}
-                  </div>
-                </div>
-              </div>
+              <ThreeImageGallery
+                originalUrl={result.original_image.url}
+                variants={result.variants}
+                onRegenerateRole={(role) => runEnhance([role])}
+                onRegenerateAll={() => runEnhance()}
+                loadingRole={loadingRole}
+              />
             </div>
           )}
         </div>

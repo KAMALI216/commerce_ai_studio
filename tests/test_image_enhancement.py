@@ -1,4 +1,4 @@
-"""Unit tests for the General E-commerce AI Image Enhancement pipeline."""
+"""Unit tests for the 3-image enhancement pipeline and dimension rendering."""
 
 import io
 from pathlib import Path
@@ -70,11 +70,18 @@ def test_identity_protection_blocks_risky_edit(tmp_path: Path):
     risky_analysis = ImageAnalysisOutput(
         analysis=ImageAnalysisResult(
             identified_product="Wireless over-ear headphones",
+            suggested_category="Electronics and Gadgets",
+            product_type="Over-ear headphones",
             visible_materials=["Matte plastic", "Synthetic leather"],
             dominant_colours=["Matte black"],
             surface_and_design_details="Padded earcups with subtle silver logo",
-            branding_and_labels="Silver brand logo on earcup",
             shape_and_structure="Foldable over-ear headband design",
+            distinctive_features=["Foldable headband"],
+            likely_usage="Audio listening",
+            brand_name=None,
+            branding_and_labels="Silver brand logo on earcup",
+            visual_observations=["Front angle view"],
+            confidence_notes=["Material inferred from matte surface"],
             current_photo_issues=["Cluttered desk background"],
             is_safe_to_edit=False,
             identity_risk_warning="Removing the brand logo or changing the colour to red would alter the actual product.",
@@ -101,7 +108,7 @@ def test_identity_protection_blocks_risky_edit(tmp_path: Path):
     assert "brand logo" in (res.warning or "")
 
 
-def test_full_image_enhancement_flow_mocked(tmp_path: Path):
+def test_three_image_enhancement_flow_with_verified_dimensions(tmp_path: Path):
     cfg = Settings()
     cfg.input_images_dir = tmp_path / "in"
     cfg.output_images_dir = tmp_path / "out"
@@ -114,11 +121,18 @@ def test_full_image_enhancement_flow_mocked(tmp_path: Path):
     safe_analysis = ImageAnalysisOutput(
         analysis=ImageAnalysisResult(
             identified_product="Leather crossbody bag",
-            visible_materials=["Full-grain leather", "Metal zipper"],
+            suggested_category="Bags and Accessories",
+            product_type="Crossbody bag",
+            visible_materials=["Leather", "Metal"],
             dominant_colours=["Tan brown"],
-            surface_and_design_details="Pebbled leather grain with brass buckle",
-            branding_and_labels="None visible",
+            surface_and_design_details="Pebbled grain with brass buckle",
             shape_and_structure="Rectangular crossbody silhouette with adjustable strap",
+            distinctive_features=["Adjustable strap", "Front flap buckle"],
+            likely_usage="Everyday carry",
+            brand_name=None,
+            branding_and_labels="None visible",
+            visual_observations=["Front studio view"],
+            confidence_notes=["Leather texture inferred visually"],
             current_photo_issues=["Dim indoor lighting"],
             is_safe_to_edit=True,
             identity_risk_warning=None,
@@ -149,12 +163,18 @@ def test_full_image_enhancement_flow_mocked(tmp_path: Path):
             enhancement_options=[
                 "E-commerce-ready image enhancement",
                 "White background",
-                "Brightness and lighting correction",
             ],
+            height="22 cm",
+            width="28 cm",
+            weight="450 g",
             settings=cfg,
         )
 
     assert res.enhanced_applied is True
-    assert res.original_image_path.exists()
-    assert res.enhanced_image_path is not None and res.enhanced_image_path.exists()
-    assert res.edit_provider == "pollinations"
+    assert set(res.variants.keys()) == {"main", "alternate", "dimensions"}
+    assert res.variants["main"].success is True
+    assert res.variants["alternate"].success is True
+    assert res.variants["alternate"].is_ai_visualization is True
+    assert res.variants["dimensions"].success is True
+    assert res.variants["dimensions"].dimensions_verified is True
+    assert res.variants["dimensions"].image_path.exists()

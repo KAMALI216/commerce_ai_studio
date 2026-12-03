@@ -26,14 +26,42 @@ export interface ImageQualityReport {
 
 export interface ImageAnalysis {
   identified_product: string;
+  suggested_category: string;
+  product_type: string;
   visible_materials: string[];
   dominant_colours: string[];
   surface_and_design_details: string;
-  branding_and_labels: string;
   shape_and_structure: string;
+  distinctive_features: string[];
+  likely_usage: string | null;
+  brand_name: string | null;
+  branding_and_labels: string;
+  visual_observations: string[];
+  confidence_notes: string[];
   current_photo_issues: string[];
   is_safe_to_edit: boolean;
   identity_risk_warning: string | null;
+}
+
+export interface AutoFillData {
+  product_name: string;
+  product_category: string;
+  product_type: string;
+  colour: string;
+  material: string;
+  brand_name: string;
+  key_features: string;
+  design_and_pattern: string;
+  product_shape: string;
+  likely_usage: string;
+  visible_text_or_labels: string;
+  visual_observations: string[];
+  confidence_notes: string[];
+  estimated_height?: string;
+  estimated_width?: string;
+  estimated_depth?: string;
+  dimension_confidence?: string;
+  dimension_estimation_note?: string;
 }
 
 export interface ImageAsset {
@@ -42,11 +70,32 @@ export interface ImageAsset {
   quality: ImageQualityReport | null;
 }
 
+export interface GeneratedVariant {
+  role: 'main' | 'alternate' | 'dimensions';
+  label: string;
+  success: boolean;
+  filename: string | null;
+  url: string | null;
+  quality: ImageQualityReport | null;
+  provider: string | null;
+  model: string | null;
+  notes: string | null;
+  error: string | null;
+  is_ai_visualization: boolean;
+  dimensions_verified: boolean | null;
+}
+
 export interface ImageEnhancementData {
   enhanced_applied: boolean;
   original_image: ImageAsset;
   enhanced_image: ImageAsset | null;
+  variants: {
+    main?: GeneratedVariant;
+    alternate?: GeneratedVariant;
+    dimensions?: GeneratedVariant;
+  };
   analysis: ImageAnalysis;
+  autofill: AutoFillData;
   editing_instruction: string;
   editor_notes: string | null;
   warning: string | null;
@@ -66,10 +115,6 @@ export interface DescriptionRequest {
   dimensions?: string;
   weight?: string;
   key_features?: string;
-  specifications?: string;
-  intended_use?: string;
-  target_audience?: string;
-  price?: string;
   additional_notes?: string;
   preferred_language: string;
   writing_tone: string;
@@ -81,9 +126,7 @@ export interface EnhancedProductText {
   detailed_description: string;
   key_highlights: string[];
   features_and_benefits: string[];
-  specifications_summary: string;
-  usage_suggestions: string;
-  target_audience_description: string;
+  materials_and_details: string;
   seo_keywords: string[];
   search_tags: string[];
   meta_title: string;
@@ -101,13 +144,4 @@ export interface DescriptionGenerationData {
 export interface CombinedListingData {
   image_result: ImageEnhancementData;
   text_result: DescriptionGenerationData;
-}
-
-export interface ActivityItem {
-  id: string;
-  type: 'image' | 'description' | 'listing';
-  title: string;
-  category: string;
-  timestamp: string;
-  previewUrl?: string;
 }

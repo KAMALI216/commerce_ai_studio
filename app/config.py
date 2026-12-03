@@ -57,16 +57,35 @@ class Settings:
             raw_cf_account if raw_cf_account and not raw_cf_account.startswith("your_") else None
         )
 
-        # Provider & Model Selection
-        self.text_primary_provider: str = os.getenv("TEXT_PRIMARY_PROVIDER", "openrouter").lower()
+        # Provider & Model Selection (Priority: Pollinations -> Cloudflare -> OpenRouter -> Gemini)
+        self.enable_openrouter_fallback: bool = os.getenv(
+            "ENABLE_OPENROUTER_FALLBACK", "false"
+        ).lower() in ("1", "true", "yes")
+        self.enable_gemini_fallback: bool = os.getenv(
+            "ENABLE_GEMINI_FALLBACK", "false"
+        ).lower() in ("1", "true", "yes")
+
+        self.text_primary_provider: str = os.getenv("TEXT_PRIMARY_PROVIDER", "pollinations").lower()
+        self.text_pollinations_model: str = os.getenv(
+            "TEXT_POLLINATIONS_MODEL", "openai/gpt-5.4-nano"
+        )
+        self.text_cloudflare_model: str = os.getenv(
+            "TEXT_CLOUDFLARE_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        )
         self.text_openrouter_model: str = os.getenv(
             "TEXT_OPENROUTER_MODEL", "google/gemini-3.8-flash"
         )
         self.text_gemini_model: str = os.getenv("TEXT_GEMINI_MODEL", "gemini-3.8-flash")
 
         self.image_analysis_provider: str = os.getenv(
-            "IMAGE_ANALYSIS_PROVIDER", "gemini"
+            "IMAGE_ANALYSIS_PROVIDER", "pollinations"
         ).lower()
+        self.image_analysis_pollinations_model: str = os.getenv(
+            "IMAGE_ANALYSIS_POLLINATIONS_MODEL", "openai/gpt-5.4-nano"
+        )
+        self.image_analysis_cloudflare_model: str = os.getenv(
+            "IMAGE_ANALYSIS_CLOUDFLARE_MODEL", "@cf/meta/llama-4-scout-17b-16e-instruct"
+        )
         self.image_analysis_gemini_model: str = os.getenv(
             "IMAGE_ANALYSIS_GEMINI_MODEL", "gemini-3.8-flash"
         )
@@ -76,7 +95,7 @@ class Settings:
 
         self.image_edit_provider: str = os.getenv("IMAGE_EDIT_PROVIDER", "pollinations").lower()
         self.image_edit_pollinations_model: str = os.getenv(
-            "IMAGE_EDIT_POLLINATIONS_MODEL", "black-forest-labs/flux.1-kontext-pro"
+            "IMAGE_EDIT_POLLINATIONS_MODEL", "black-forest-labs/flux.2-klein-4b"
         )
         self.image_edit_cloudflare_model: str = os.getenv(
             "IMAGE_EDIT_CLOUDFLARE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b"
@@ -87,6 +106,13 @@ class Settings:
         self.image_edit_openrouter_model: str = os.getenv(
             "IMAGE_EDIT_OPENROUTER_MODEL", "google/gemini-3.1-flash-image"
         )
+
+        # Environment & Docs
+        self.environment: str = os.getenv("ENVIRONMENT", "development").lower()
+        self.enable_docs: bool = os.getenv(
+            "ENABLE_DOCS",
+            "false" if self.environment == "production" else "true",
+        ).lower() in ("1", "true", "yes")
 
         # Storage & Limits
         self.max_image_size_mb: int = int(os.getenv("MAX_IMAGE_SIZE_MB", "10"))

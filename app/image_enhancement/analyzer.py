@@ -2,6 +2,7 @@
 
 import base64
 from dataclasses import dataclass
+import logging
 from typing import List, Optional
 
 from app.config import Settings
@@ -9,7 +10,13 @@ from app.image_enhancement.prompts import (
     ImageAnalysisResult,
     build_image_analysis_prompt,
 )
-from app.integrations.model_selector import get_vision_llm_candidates
+from app.integrations.model_selector import (
+    classify_provider_error,
+    get_vision_llm_candidates,
+    record_last_used,
+)
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -35,7 +42,7 @@ def analyze_product_image(
 
     prompt = build_image_analysis_prompt()
     candidates = get_vision_llm_candidates(temperature=0.2, max_tokens=1500, settings=settings)
-    errors: List[str] = []
+    friendly_errors: List[str] = []
     options_str = ", ".join(enhancement_options or ["E-commerce-ready image enhancement"])
 
     for candidate in candidates:
@@ -51,14 +58,22 @@ def analyze_product_image(
                     "image_data_url": data_url,
                 }
             )
+            record_last_used("analysis", candidate.provider, candidate.model_name)
             return ImageAnalysisOutput(
                 analysis=result,
                 provider=candidate.provider,
                 model=candidate.model_name,
             )
         except Exception as exc:
-            errors.append(f"{candidate.provider} ({candidate.model_name}): {exc}")
+            reason, _ = classify_provider_error(exc)
+            logger.warning(
+                "Image analysis failed on %s (%s): %s",
+                candidate.provider,
+                candidate.model_name,
+                exc,
+            )
+            friendly_errors.append(f"{candidate.provider}: {reason}")
 
     raise RuntimeError(
-        "Image analysis failed across all configured providers: " + " | ".join(errors)
+        "Image analysis could not complete right now (" + "; ".join(friendly_errors) + "). Please tap Retry or enter details manually."
     )

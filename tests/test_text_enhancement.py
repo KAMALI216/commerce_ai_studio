@@ -1,4 +1,4 @@
-"""Unit tests for the General E-commerce Product Description Generator."""
+"""Unit tests for the simplified 10-section Product Description Generator."""
 
 from unittest.mock import MagicMock, patch
 import pytest
@@ -26,6 +26,25 @@ def test_request_validation_allows_minimal_notes():
     assert "Wireless Bluetooth Headphones" in formatted
 
 
+def test_simplified_schema_excludes_removed_sections():
+    fields = set(EnhancedProductText.model_fields.keys())
+    assert "specifications_summary" not in fields
+    assert "usage_suggestions" not in fields
+    assert "target_audience_description" not in fields
+    assert {
+        "seo_title",
+        "short_description",
+        "detailed_description",
+        "key_highlights",
+        "features_and_benefits",
+        "materials_and_details",
+        "seo_keywords",
+        "search_tags",
+        "meta_title",
+        "meta_description",
+    }.issubset(fields)
+
+
 def test_enhance_product_text_with_mocked_provider():
     req = TextEnhancementRequest(
         product_name="Stainless Steel Insulated Water Bottle",
@@ -51,9 +70,7 @@ def test_enhance_product_text_with_mocked_provider():
             "Double-wall insulation helps maintain beverage temperature",
             "Leak-proof lid prevents spills during travel or commuting",
         ],
-        specifications_summary="Material: Food-grade stainless steel | Colour: Matte Black",
-        usage_suggestions="Suitable for office, gym, travel, and daily hydration.",
-        target_audience_description="Ideal for commuters, travelers, students, and fitness enthusiasts.",
+        materials_and_details="Food-grade stainless steel body with matte black finish.",
         seo_keywords=["insulated water bottle", "stainless steel bottle", "matte black bottle"],
         search_tags=["water-bottle", "stainless-steel", "insulated"],
         meta_title="Matte Black Stainless Steel Insulated Water Bottle",

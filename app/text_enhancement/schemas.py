@@ -50,22 +50,10 @@ class TextEnhancementRequest(BaseModel):
     key_features: Optional[str] = Field(
         default=None, max_length=2000, description="Bullet points or key features"
     )
-    specifications: Optional[str] = Field(
-        default=None, max_length=2000, description="Technical or product specifications"
-    )
-    intended_use: Optional[str] = Field(
-        default=None, max_length=500, description="How or where the product is used"
-    )
-    target_audience: Optional[str] = Field(
-        default=None, max_length=300, description="Ideal customers or audience"
-    )
-    price: Optional[str] = Field(
-        default=None, max_length=80, description="Price or pricing tier (optional)"
-    )
     additional_notes: Optional[str] = Field(
         default=None,
         max_length=4000,
-        description="Rough seller notes, existing description, or extra context",
+        description="Rough seller notes, existing description, or visual observations",
     )
     preferred_language: str = Field(
         default="English",
@@ -75,7 +63,7 @@ class TextEnhancementRequest(BaseModel):
     writing_tone: str = Field(
         default="Professional",
         max_length=80,
-        description="Desired writing tone (Professional, Premium, Minimal, Persuasive, Informative, Friendly, Luxury, Technical)",
+        description="Desired writing tone",
     )
 
     @model_validator(mode="after")
@@ -84,7 +72,6 @@ class TextEnhancementRequest(BaseModel):
             self.product_name,
             self.product_type,
             self.key_features,
-            self.specifications,
             self.additional_notes,
         ]
         if not any(v and v.strip() for v in meaningful_fields):
@@ -96,7 +83,7 @@ class TextEnhancementRequest(BaseModel):
 
 
 class EnhancedProductText(BaseModel):
-    """Structured e-commerce listing output returned by the LangChain generator."""
+    """Simplified 10-section structured e-commerce listing output."""
 
     seo_title: str = Field(
         description="Clear, SEO-friendly product title grounded strictly in provided facts."
@@ -113,14 +100,8 @@ class EnhancedProductText(BaseModel):
     features_and_benefits: List[str] = Field(
         description="3 to 6 clear feature-to-benefit statements based only on provided details."
     )
-    specifications_summary: str = Field(
-        description="Clean summary of known specifications, materials, colour, dimensions, and weight without inventing missing values."
-    )
-    usage_suggestions: str = Field(
-        description="Practical usage or care suggestions grounded in the product type and intended use."
-    )
-    target_audience_description: str = Field(
-        description="Description of who the product is suited for, kept neutral if no specific audience was provided."
+    materials_and_details: str = Field(
+        description="Materials, finish, and factual product details when supported by input; neutral otherwise without inventing."
     )
     seo_keywords: List[str] = Field(
         description="5 to 10 relevant search keywords for marketplace and search discoverability."
@@ -136,7 +117,7 @@ class EnhancedProductText(BaseModel):
     )
     missing_info_notes: List[str] = Field(
         default_factory=list,
-        description="Optional notes pointing out missing factual details (e.g. dimensions, warranty, care) that the seller may want to add.",
+        description="Optional notes pointing out missing factual details (e.g. dimensions, warranty) that the seller may want to add.",
     )
     language: str = Field(
         description="Language in which the generated content is written."

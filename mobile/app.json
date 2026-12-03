@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "BazaarNova",
+    "slug": "bazaarnova",
+    "version": "1.0.0",
+    "extra": {
+      "EXPO_PUBLIC_USE_RN_FETCH": "true"
+    },
+    "orientation": "portrait",
+    "icon": "./assets/images/logo.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/images/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "CommerceAIStudio uses your camera to capture product photos for AI enhancement and listing generation.",
+        "NSPhotoLibraryUsageDescription": "CommerceAIStudio accesses your photo library to select product photos and save enhanced images.",
+        "NSPhotoLibraryAddUsageDescription": "CommerceAIStudio saves enhanced e-commerce product images to your photo library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/logo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow CommerceAIStudio to use your camera to capture product photographs.",
+          "photosPermission": "Allow CommerceAIStudio to access your photo library to select product photographs."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow CommerceAIStudio to save enhanced product images to your gallery.",
+          "savePhotosPermission": "Allow CommerceAIStudio to save enhanced product images to your gallery.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["photo"]
+        }
+      ]
+    ]
+  }
+}

@@ -17,7 +17,7 @@ export function generateProductDescription(
 
 export function generateCombinedListing(params: {
   file: File;
-  productName: string;
+  productName?: string;
   productCategory: string;
   enhancementOptions: string[];
   additionalInstructions?: string;
@@ -26,35 +26,33 @@ export function generateCombinedListing(params: {
   material?: string;
   colour?: string;
   dimensions?: string;
+  height?: string;
+  width?: string;
+  depth?: string;
   weight?: string;
   keyFeatures?: string;
-  specifications?: string;
-  intendedUse?: string;
-  targetAudience?: string;
-  price?: string;
   additionalNotes?: string;
   preferredLanguage: string;
   writingTone: string;
 }): Promise<CombinedListingData> {
   const form = new FormData();
   form.append('image', params.file);
-  form.append('product_name', params.productName);
   form.append('product_category', params.productCategory);
   form.append('enhancement_options', JSON.stringify(params.enhancementOptions));
 
   const optionalEntries: Array<[string, string | undefined]> = [
+    ['product_name', params.productName],
     ['additional_instructions', params.additionalInstructions],
     ['brand_name', params.brandName],
     ['product_type', params.productType],
     ['material', params.material],
     ['colour', params.colour],
     ['dimensions', params.dimensions],
+    ['height', params.height],
+    ['width', params.width],
+    ['depth', params.depth],
     ['weight', params.weight],
     ['key_features', params.keyFeatures],
-    ['specifications', params.specifications],
-    ['intended_use', params.intendedUse],
-    ['target_audience', params.targetAudience],
-    ['price', params.price],
     ['additional_notes', params.additionalNotes],
   ];
 
